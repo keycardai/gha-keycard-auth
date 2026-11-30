@@ -10,7 +10,7 @@ major_version_zero = true
 
 [tool.commitizen.customize]
 changelog_pattern = '^(?:((feat|fix|refactor|perf|test|build|ci|revert)(\(.+\))?|chore\(deps\))!?:|\w+(\(.+\))?!:|(?s:.*\nBREAKING[- ]CHANGE:))'
-commit_parser = '^(?P<change_type>BREAKING[- ]CHANGE|(?:feat|fix|refactor|perf|test|build|ci|revert)(?=(?:\([^()\r\n]*\))?!?:)|chore(?=\(deps\)!?:|(?:\([^()\r\n]*\))?!:)|\w+(?=(?:\([^()\r\n]*\))?!:))(?:\((?P<scope>[^()\r\n]*)\))?(?P<breaking>!)?:\s(?P<message>[^\r\n]*)'
+commit_parser = '^(?:(?:[A-Za-z0-9-]+:\s[^\r\n]*\r?\n)+(?=BREAKING[- ]CHANGE:))?(?P<change_type>BREAKING[- ]CHANGE|(?:feat|fix|refactor|perf|test|build|ci|revert)(?=(?:\([^()\r\n]*\))?!?:)|chore(?=\(deps\)!?:|(?:\([^()\r\n]*\))?!:)|\w+(?=(?:\([^()\r\n]*\))?!:))(?:\((?P<scope>[^()\r\n]*)\))?(?P<breaking>!)?:\s(?P<message>[^\r\n]*(?:\r?\n(?![ \t]*(?:\r?\n|$)|[A-Za-z0-9-]+:\s)[^\r\n]+)*)'
 bump_pattern = '^((BREAKING[- ]CHANGE|\w+)(\(.+\))?!?):'
 change_type_order = [
   "BREAKING CHANGE",

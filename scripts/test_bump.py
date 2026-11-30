@@ -343,12 +343,14 @@ class RealCommitizenTests(unittest.TestCase):
                 "feat!: drop legacy mode (#50)\n\n"
                 "* feat: remove legacy path\n\n"
                 "- Remove old fallback branch.\n\n"
-                "BREAKING CHANGE: legacy mode is removed\n"
+                "BREAKING CHANGE: legacy mode is removed.\n"
+                "Set client-id before upgrading.\n"
                 "Co-authored-by: Alice <alice@example.com>"
             ))
             self.commit(repo, run, (
                 "docs: migrate config (#51)\n\n"
                 "Update migration guide.\n\n"
+                "Refs: #51\n"
                 "BREAKING-CHANGE: old config key rejected\n"
                 "Co-authored-by: Bob <bob@example.com>"
             ))
@@ -358,7 +360,8 @@ class RealCommitizenTests(unittest.TestCase):
             expected = (
                 "### BREAKING CHANGE\n\n"
                 "- old config key rejected\n"
-                "- legacy mode is removed\n\n"
+                "- legacy mode is removed.\n"
+                "Set client-id before upgrading.\n\n"
                 "### Feat\n\n"
                 "- drop legacy mode (#50)"
             )
