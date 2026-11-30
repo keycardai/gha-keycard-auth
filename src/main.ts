@@ -60,9 +60,14 @@ async function run(): Promise<void> {
       log: (message) => core.info(message),
     });
   } catch (err) {
-    rollback?.();
-    if (!inputs.allowFailure) throw err;
     const message = err instanceof Error ? err.message : String(err);
+    try {
+      rollback?.();
+    } catch (rollbackError) {
+      const rollbackMessage = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+      throw new AggregateError([err, rollbackError], `${message}\n${rollbackMessage}`);
+    }
+    if (!inputs.allowFailure) throw err;
     core.warning(
       `Keycard Auth failed; allow-failure is enabled so the step ` +
         `will succeed without exporting credentials. Downstream steps ` +

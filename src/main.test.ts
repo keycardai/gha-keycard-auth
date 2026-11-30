@@ -175,6 +175,21 @@ describe("main", () => {
     expect(fs.existsSync(file)).toBe(false);
     expect(fs.readFileSync(linked)).toEqual(Buffer.alloc("ACCESS_TOKEN".length));
   });
+
+  it.each(["false", "true"])("with allow-failure=%j reports both failures when rollback fails", async (allowFailure) => {
+    values["allow-failure"] = allowFailure;
+    vi.mocked(core.exportVariable).mockImplementationOnce(() => {
+      fs.unlinkSync(envFile);
+      throw new Error("Simulated credential export failure");
+    });
+    mockTokenResponses();
+
+    await import("./main");
+    await vi.waitFor(() => expect(core.setFailed).toHaveBeenCalledWith(
+      expect.stringMatching(/Simulated credential export failure\nCould not roll back credential application:.*ENOENT/),
+    ));
+    expect(core.warning).not.toHaveBeenCalled();
+  });
 });
 
 function mockTokenResponses(): void {
