@@ -1,5 +1,7 @@
 import * as core from "@actions/core";
 import * as yaml from "js-yaml";
+import { parseMode } from "./exporters/file";
+import { credentialsRootPath, resolveCredentialPath } from "./paths";
 import { getProvider, isProviderType, PROVIDERS } from "./providers";
 
 /**
@@ -148,6 +150,8 @@ function parseCredential(entry: unknown, index: number): CredentialSpec {
     case "file": {
       const filePath = stringField(entry, "file-path", index);
       const fileMode = parseFileMode(entry["file-mode"], index);
+      parseMode(fileMode);
+      resolveCredentialPath(filePath, credentialsRootPath());
       return { resource, scope, type: "file", filePath, fileMode };
     }
     default:
@@ -254,9 +258,7 @@ const RESERVED_ENV_NAMES = new Set([
 ]);
 
 /**
- * Parse a workflow-supplied `file-mode` field. The actual mode-bit validation
- * (owner-only, in-range, etc.) is done downstream in `parseMode`; this layer
- * only handles the YAML coercion footgun.
+ * Read the workflow-supplied `file-mode` string before validating its mode bits.
  *
  * YAML 1.2 / js-yaml parses `file-mode: 0600` as the **integer 600** and
  * `file-mode: 0o400` as the **integer 256**. That is not what the user
