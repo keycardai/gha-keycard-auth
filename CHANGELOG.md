@@ -12,6 +12,12 @@ This is a 0.x release line — the API may change between minor versions per
 given release via its git tag, e.g. `git rev-parse v0.1.0`, or from the
 GitHub release page.
 
+## v0.5.2 (2026-11-30)
+
+### Fix
+
+- reject reserved and duplicate credential file paths during input parsing (#53)
+
 ## v0.5.1 (2026-11-30)
 
 ### Fix
