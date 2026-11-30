@@ -28,6 +28,21 @@ inputs:
           <provider>:                    # required when type=<provider>; see README for fields
             ...
     required: true
+  allow-failure:
+    description: |
+      Break-glass. When "true", failures during discovery, OIDC mint,
+      token exchange, or credential application are logged as warnings
+      and the step exits successfully without exporting credentials.
+      Input validation errors or a failed credential rollback still fail
+      the step. The default is "false"; an empty value also means "false".
+
+      Intended for declared Keycard outages where a downstream step can
+      detect the absence of the expected credential (e.g. PULUMI_ACCESS_TOKEN
+      unset) and route to an alternate auth path. Do not enable in
+      steady state because it suppresses legitimate authorization decisions
+      (e.g. Keycard rejecting a request) along with availability errors.
+    required: false
+    default: "false"
 
 runs:
   using: node24

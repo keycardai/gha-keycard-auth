@@ -11,7 +11,12 @@ import { maskSecret } from "../mask";
  *
  * Returns the absolute path written, so callers can surface it to the user.
  */
-export function exportFile(filePath: string, mode: string, value: string): string {
+export function exportFile(
+  filePath: string,
+  mode: string,
+  value: string,
+  onCreate?: (path: string, fd: number) => void,
+): string {
   maskSecret(value);
   const root = credentialsRoot();
   const resolved = resolveSafeCredentialPath(filePath, root);
@@ -28,12 +33,15 @@ export function exportFile(filePath: string, mode: string, value: string): strin
     parseMode(mode),
   );
   try {
-    fs.writeSync(fd, value);
+    // M2/M3 mitigations: journal only validated paths this attempt opened
+    // exclusively. Hand off the fd so rollback can wipe even read-only files.
+    onCreate?.(resolved, fd);
+    fs.writeFileSync(fd, value);
+    // Belt-and-suspenders: enforce mode in case the umask altered it on create.
+    fs.fchmodSync(fd, parseMode(mode));
   } finally {
-    fs.closeSync(fd);
+    if (!onCreate) fs.closeSync(fd);
   }
-  // Belt-and-suspenders: enforce mode in case the umask altered it on create.
-  fs.chmodSync(resolved, parseMode(mode));
   recordFileForCleanup(resolved);
   return resolved;
 }

@@ -1,6 +1,6 @@
 import * as core from "@actions/core";
 import * as fs from "fs";
-import * as path from "path";
+import { cleanupFile } from "./cleanup-file";
 import { readCleanupState } from "./state";
 import { credentialsRoot } from "./paths";
 
@@ -46,56 +46,6 @@ export async function runCleanup(): Promise<void> {
       `post: cleared ${envNames.length} env var(s), removed ${cleanedFiles} file(s)`,
     );
   }
-}
-
-/**
- * Securely zero-overwrite and unlink a credential file.
- *
- * H3/M1/M3 mitigations:
- *   - Path must be under the credentials root; otherwise refuse.
- *   - Open with O_NOFOLLOW so a swapped-in symlink causes ELOOP
- *     rather than overwriting the symlink target.
- *   - Read the size from the open fd (fstat), not from a separate
- *     statSync that races against the open.
- */
-export function cleanupFile(filePath: string, root: string): void {
-  const resolved = path.resolve(filePath);
-  const rootWithSep = root.endsWith(path.sep) ? root : root + path.sep;
-  if (resolved !== root && !resolved.startsWith(rootWithSep)) {
-    throw new Error(`refusing to clean path outside credentials root: ${resolved}`);
-  }
-
-  let fd: number;
-  try {
-    fd = fs.openSync(
-      resolved,
-      fs.constants.O_RDWR | fs.constants.O_NOFOLLOW,
-    );
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") return; // already gone
-    if (code === "ELOOP") {
-      // The path is a symlink — don't follow, just unlink the symlink itself.
-      try {
-        fs.unlinkSync(resolved);
-      } catch {
-        // best effort
-      }
-      return;
-    }
-    throw err;
-  }
-
-  try {
-    const size = fs.fstatSync(fd).size;
-    if (size > 0) {
-      fs.writeSync(fd, Buffer.alloc(size, 0), 0, size, 0);
-      fs.fsyncSync(fd);
-    }
-  } finally {
-    fs.closeSync(fd);
-  }
-  fs.unlinkSync(resolved);
 }
 
 // Top-level entry. Vitest imports this module to test the exported helpers

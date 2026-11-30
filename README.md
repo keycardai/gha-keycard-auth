@@ -94,6 +94,13 @@ Providers ship inside this action — there is no runtime plugin mechanism. See 
 | `client-id` | no | Client ID of the workload identity credential. Omit only for [legacy credentials](#legacy-credentials). An empty value counts as omitted and selects legacy matching. Whitespace within the value is not allowed. |
 | `audience` | no | Audience for the GHA OIDC token. Accepts any string. For a workload identity credential, must match `allowed_audience` if set, or the Zone issuer otherwise. Legacy credentials do not enforce `allowed_audience`. When omitted, defaults to the Zone issuer (`zone-url`, for example `https://<zone-id>.keycard.cloud`). |
 | `credentials` | yes | YAML list of credential specs (see below). |
+| `allow-failure` | no | Break-glass switch. Defaults to `false`; an empty value also means `false`. With `true`, failures during discovery, OIDC mint, token exchange, or credential application emit a warning and the step succeeds without exporting credentials. Input validation errors or a failed credential rollback still fail the step. Only the literal values `true` and `false` are accepted when non-empty. |
+
+Use `allow-failure: ${{ vars.KEYCARD_ALLOW_FAILURE }}` to control the switch with an
+organization-level Actions variable. Enable it only during a declared outage.
+Downstream steps must check for missing credentials and explicitly select an
+alternate authentication path. This switch also suppresses authorization
+failures, so leave it off during normal operation.
 
 ### Workload identity credentials
 
