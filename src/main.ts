@@ -1,5 +1,7 @@
 import * as core from "@actions/core";
+import * as fs from "fs";
 import {
+  parseAllowFailure,
   parseInputs,
   type CredentialSpec,
   type Inputs,
@@ -11,6 +13,7 @@ import { exchangeForResource } from "./exchange";
 import { exportEnv } from "./exporters/env";
 import { exportFile } from "./exporters/file";
 import { orchestrate, type ExchangeOutcome } from "./orchestrate";
+import { manifestPath } from "./paths";
 import { getProvider, isProviderType } from "./providers";
 
 /**
@@ -41,14 +44,78 @@ function isFileSpec(
 }
 
 async function run(): Promise<void> {
-  const inputs = parseInputs();
-  await orchestrate(inputs, {
-    discoverTokenEndpoint,
-    getOidcToken: getGithubOidcToken,
-    exchange: makeExchange(inputs),
-    applyCredential,
-    log: (message) => core.info(message),
-  });
+  const allowFailure = parseAllowFailure();
+  const createdFiles: string[] = [];
+  let rollback: (() => void) | undefined;
+
+  try {
+    const inputs = parseInputs(allowFailure);
+    await orchestrate(inputs, {
+      discoverTokenEndpoint,
+      getOidcToken: getGithubOidcToken,
+      exchange: makeExchange(inputs),
+      applyCredential: (spec, outcome) => {
+        rollback ??= prepareRollback(createdFiles);
+        applyCredential(spec, outcome, (file) => createdFiles.push(file));
+      },
+      log: (message) => core.info(message),
+    });
+  } catch (err) {
+    rollback?.();
+    if (!allowFailure) throw err;
+    const message = err instanceof Error ? err.message : String(err);
+    core.warning(
+      `Keycard Auth failed; allow-failure is enabled so the step ` +
+        `will succeed without exporting credentials. Downstream steps ` +
+        `must detect missing credentials and route to a fallback. ` +
+        `Underlying error: ${message}`,
+    );
+  }
+}
+
+function prepareRollback(createdFiles: string[]): () => void {
+  const envFile = process.env.GITHUB_ENV;
+  if (!envFile) {
+    throw new Error("GITHUB_ENV is not set; this action must run on a GitHub Actions runner");
+  }
+  const envFileSize = fs.statSync(envFile).size;
+  const env = { ...process.env };
+  const manifest = manifestPath();
+  const originalManifest = fs.existsSync(manifest) ? fs.readFileSync(manifest) : undefined;
+
+  return () => {
+    for (const name of Object.keys(process.env)) {
+      if (!Object.hasOwn(env, name)) delete process.env[name];
+    }
+    for (const [name, value] of Object.entries(env)) {
+      if (value !== undefined && process.env[name] !== value) process.env[name] = value;
+    }
+
+    const restore = [
+      () => {
+        if (fs.statSync(envFile).size !== envFileSize) fs.truncateSync(envFile, envFileSize);
+      },
+      ...createdFiles.map((file) => () => fs.rmSync(file, { force: true })),
+      () => {
+        if (!originalManifest) {
+          fs.rmSync(manifest, { force: true });
+        } else if (!fs.existsSync(manifest) || !originalManifest.equals(fs.readFileSync(manifest))) {
+          fs.writeFileSync(manifest, originalManifest, { mode: 0o600 });
+        }
+      },
+    ];
+    const failures: unknown[] = [];
+    for (const operation of restore) {
+      try {
+        operation();
+      } catch (err) {
+        failures.push(err);
+      }
+    }
+    if (failures.length) {
+      throw new Error(`Could not roll back credential application: ${failures.map(String).join("; ")}`);
+    }
+  };
 }
 
 /**
@@ -87,7 +154,11 @@ function makeExchange(inputs: Inputs) {
   };
 }
 
-function applyCredential(spec: CredentialSpec, outcome: ExchangeOutcome): void {
+function applyCredential(
+  spec: CredentialSpec,
+  outcome: ExchangeOutcome,
+  onCreate: (path: string) => void,
+): void {
   if (outcome.kind === "bundle") {
     outcome.distribute();
     return;
@@ -99,7 +170,7 @@ function applyCredential(spec: CredentialSpec, outcome: ExchangeOutcome): void {
     return;
   }
   if (isFileSpec(spec)) {
-    const written = exportFile(spec.filePath, spec.fileMode, outcome.token);
+    const written = exportFile(spec.filePath, spec.fileMode, outcome.token, onCreate);
     core.info(`wrote credential to ${written}`);
     return;
   }

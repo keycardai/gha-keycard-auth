@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as core from "@actions/core";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 
 const { values } = vi.hoisted(() => ({ values: {} as Record<string, string> }));
 
@@ -7,13 +10,19 @@ vi.mock("@actions/core", () => ({
   getInput: vi.fn((name: string) => values[name] ?? ""),
   getIDToken: vi.fn().mockResolvedValue("OIDC_JWT"),
   setSecret: vi.fn(),
+  exportVariable: vi.fn((name: string, value: string) => {
+    process.env[name] = value;
+    fs.appendFileSync(process.env.GITHUB_ENV!, `${name}=${value}\n`);
+  }),
   info: vi.fn(),
   setFailed: vi.fn(),
+  warning: vi.fn(),
 }));
-vi.mock("./exporters/env", () => ({ exportEnv: vi.fn() }));
-vi.mock("./exporters/file", () => ({ exportFile: vi.fn() }));
 
 describe("main", () => {
+  let tempDir: string;
+  let envFile: string;
+
   beforeEach(() => {
     vi.resetModules();
     vi.clearAllMocks();
@@ -21,11 +30,20 @@ describe("main", () => {
       "zone-url": "https://zone.keycard.cloud",
       credentials: "- resource: urn:pulumi:org:acme\n  type: pulumi\n  pulumi:\n    organization: acme",
     });
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "keycard-main-"));
+    envFile = path.join(tempDir, "github-env");
+    fs.writeFileSync(envFile, "EXISTING=value\n");
+    vi.stubEnv("RUNNER_TEMP", tempDir);
+    vi.stubEnv("GITHUB_ENV", envFile);
+    vi.stubEnv("PULUMI_ACCESS_TOKEN", undefined);
+    vi.stubEnv("TEST_CREDENTIAL", undefined);
   });
 
   afterEach(() => {
     for (const key of Object.keys(values)) delete values[key];
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
   it.each([
@@ -65,4 +83,85 @@ describe("main", () => {
       requested_token_type: "urn:pulumi:token-type:access_token:organization",
     });
   });
+
+  it("warns without exporting credentials when input validation fails and allow-failure is true", async () => {
+    values["allow-failure"] = "true";
+    values["client-id"] = "bad client id";
+
+    await import("./main");
+    await vi.waitFor(() => expect(core.warning).toHaveBeenCalledWith(
+      expect.stringContaining("client-id must not contain whitespace"),
+    ));
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(core.getIDToken).not.toHaveBeenCalled();
+    expect(core.exportVariable).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "false", "true"])(
+    "with allow-failure=%j leaves no successful exchanges exported when one exchange fails",
+    async (allowFailure) => {
+      values["allow-failure"] = allowFailure;
+      values.credentials = [
+        "- resource: urn:example:success",
+        "  type: env",
+        "  env-name: TEST_CREDENTIAL",
+        "- resource: urn:example:failure",
+        "  type: env",
+        "  env-name: FAILED_CREDENTIAL",
+      ].join("\n");
+      mockTokenResponses();
+
+      await import("./main");
+      await vi.waitFor(() => expect(allowFailure === "true" ? core.warning : core.setFailed)
+        .toHaveBeenCalledWith(expect.stringContaining("no credentials were exported")));
+      expect(allowFailure === "true" ? core.setFailed : core.warning).not.toHaveBeenCalled();
+      expect(core.exportVariable).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["false", "true"])(
+    "with allow-failure=%j rolls back env and file credentials when a later export fails",
+    async (allowFailure) => {
+      values["allow-failure"] = allowFailure;
+      values.credentials += [
+        "",
+        "- resource: urn:example:file",
+        "  type: file",
+        "  file-path: first.txt",
+        "- resource: urn:example:collision",
+        "  type: file",
+        "  file-path: existing.txt",
+      ].join("\n");
+      vi.stubEnv("PULUMI_ACCESS_TOKEN", "existing-token");
+      const root = path.join(tempDir, "keycard-auth");
+      fs.mkdirSync(root);
+      fs.writeFileSync(path.join(root, "existing.txt"), "existing-file");
+      mockTokenResponses();
+
+      await import("./main");
+      await vi.waitFor(() => expect(allowFailure === "true" ? core.warning : core.setFailed)
+        .toHaveBeenCalledWith(expect.stringContaining("EEXIST")));
+      expect(allowFailure === "true" ? core.setFailed : core.warning).not.toHaveBeenCalled();
+      expect(core.exportVariable).toHaveBeenCalledWith("PULUMI_ACCESS_TOKEN", "ACCESS_TOKEN");
+      expect(process.env.PULUMI_ACCESS_TOKEN).toBe("existing-token");
+      expect(fs.readFileSync(envFile, "utf8")).toBe("EXISTING=value\n");
+      expect(fs.readdirSync(root)).toEqual(["existing.txt"]);
+      expect(fs.readFileSync(path.join(root, "existing.txt"), "utf8")).toBe("existing-file");
+    },
+  );
 });
+
+function mockTokenResponses(): void {
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const failed = String(init?.body).includes("urn%3Aexample%3Afailure");
+    const body = url.endsWith("/.well-known/oauth-authorization-server")
+      ? { token_endpoint: "https://zone.keycard.cloud/oauth/2/token" }
+      : failed ? { error: "invalid_client" } : { access_token: "ACCESS_TOKEN" };
+    return {
+      ok: !failed,
+      status: failed ? 401 : 200,
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    };
+  }));
+}

@@ -11,7 +11,12 @@ import { maskSecret } from "../mask";
  *
  * Returns the absolute path written, so callers can surface it to the user.
  */
-export function exportFile(filePath: string, mode: string, value: string): string {
+export function exportFile(
+  filePath: string,
+  mode: string,
+  value: string,
+  onCreate?: (path: string) => void,
+): string {
   maskSecret(value);
   const root = credentialsRoot();
   const resolved = resolveSafeCredentialPath(filePath, root);
@@ -28,7 +33,8 @@ export function exportFile(filePath: string, mode: string, value: string): strin
     parseMode(mode),
   );
   try {
-    fs.writeSync(fd, value);
+    onCreate?.(resolved);
+    fs.writeFileSync(fd, value);
   } finally {
     fs.closeSync(fd);
   }
