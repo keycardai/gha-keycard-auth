@@ -1,7 +1,6 @@
 import * as core from "@actions/core";
 import * as fs from "fs";
 import {
-  parseAllowFailure,
   parseInputs,
   type CredentialSpec,
   type Inputs,
@@ -44,12 +43,11 @@ function isFileSpec(
 }
 
 async function run(): Promise<void> {
-  const allowFailure = parseAllowFailure();
+  const inputs = parseInputs();
   const createdFiles: string[] = [];
   let rollback: (() => void) | undefined;
 
   try {
-    const inputs = parseInputs(allowFailure);
     await orchestrate(inputs, {
       discoverTokenEndpoint,
       getOidcToken: getGithubOidcToken,
@@ -62,7 +60,7 @@ async function run(): Promise<void> {
     });
   } catch (err) {
     rollback?.();
-    if (!allowFailure) throw err;
+    if (!inputs.allowFailure) throw err;
     const message = err instanceof Error ? err.message : String(err);
     core.warning(
       `Keycard Auth failed; allow-failure is enabled so the step ` +

@@ -84,15 +84,15 @@ describe("main", () => {
     });
   });
 
-  it("warns without exporting credentials when input validation fails and allow-failure is true", async () => {
+  it("fails without exporting credentials when input validation fails and allow-failure is true", async () => {
     values["allow-failure"] = "true";
     values["client-id"] = "bad client id";
 
     await import("./main");
-    await vi.waitFor(() => expect(core.warning).toHaveBeenCalledWith(
+    await vi.waitFor(() => expect(core.setFailed).toHaveBeenCalledWith(
       expect.stringContaining("client-id must not contain whitespace"),
     ));
-    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(core.warning).not.toHaveBeenCalled();
     expect(core.getIDToken).not.toHaveBeenCalled();
     expect(core.exportVariable).not.toHaveBeenCalled();
   });

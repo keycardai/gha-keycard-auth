@@ -30,9 +30,11 @@ inputs:
     required: true
   allow-failure:
     description: |
-      Break-glass. When "true", action failures are logged as warnings
+      Break-glass. When "true", failures during discovery, OIDC mint,
+      token exchange, or credential application are logged as warnings
       and the step exits successfully without exporting credentials.
-      The default is "false"; an empty value also fails on errors.
+      Input validation errors or a failed credential rollback still fail
+      the step. The default is "false"; an empty value also means "false".
 
       Intended for declared Keycard outages where a downstream step can
       detect the absence of the expected credential (e.g. PULUMI_ACCESS_TOKEN

@@ -42,7 +42,7 @@ export interface Inputs {
   allowFailure: boolean;
 }
 
-export function parseInputs(allowFailure = parseAllowFailure()): Inputs {
+export function parseInputs(): Inputs {
   const zoneUrl = parseZoneUrl(required("zone-url"));
   const audience = parseAudience(core.getInput("audience").trim(), zoneUrl);
   const clientId = core.getInput("client-id").trim() || undefined;
@@ -50,6 +50,7 @@ export function parseInputs(allowFailure = parseAllowFailure()): Inputs {
     throw new Error("client-id must not contain whitespace");
   }
   const credentialsRaw = required("credentials");
+  const allowFailure = parseAllowFailure(core.getInput("allow-failure").trim());
 
   let parsed: unknown;
   try {
@@ -83,8 +84,7 @@ export function parseInputs(allowFailure = parseAllowFailure()): Inputs {
  * anything else loudly so a typo like "yes" / "1" / "True" doesn't silently
  * leave the bypass disabled when an operator thinks they enabled it.
  */
-export function parseAllowFailure(): boolean {
-  const raw = core.getInput("allow-failure").trim();
+function parseAllowFailure(raw: string): boolean {
   if (raw === "" || raw === "false") return false;
   if (raw === "true") return true;
   throw new Error(
