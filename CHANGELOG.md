@@ -12,6 +12,16 @@ This is a 0.x release line — the API may change between minor versions per
 given release via its git tag, e.g. `git rev-parse v0.1.0`, or from the
 GitHub release page.
 
+## v0.5.0 (2026-11-30)
+
+### Feat
+
+- add allow-failure input for break-glass bypass (#50)
+
+### CI
+
+- build release notes from commit subjects (#51)
+
 ## v0.4.0 (2026-11-30)
 
 ### Feat
