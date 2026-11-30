@@ -190,6 +190,37 @@ describe("main", () => {
     ));
     expect(core.warning).not.toHaveBeenCalled();
   });
+
+  it("writes file-only credentials when GITHUB_ENV is unset", async () => {
+    vi.stubEnv("GITHUB_ENV", undefined);
+    values.credentials = "- resource: urn:example:file\n  type: file\n  file-path: first.txt";
+    mockTokenResponses();
+
+    await import("./main");
+    await vi.waitFor(() => expect(core.info).toHaveBeenCalledWith("Successfully fetched 1 credential(s)."));
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(tempDir, "keycard-auth", "first.txt"), "utf8")).toBe("ACCESS_TOKEN");
+  });
+
+  it("rolls back files rather than emitting an irreversible env export when GITHUB_ENV is unset", async () => {
+    vi.stubEnv("GITHUB_ENV", undefined);
+    values["allow-failure"] = "true";
+    values.credentials = [
+      "- resource: urn:example:file",
+      "  type: file",
+      "  file-path: first.txt",
+      "- resource: urn:example:env",
+      "  type: env",
+      "  env-name: TEST_CREDENTIAL",
+    ].join("\n");
+    mockTokenResponses();
+
+    await import("./main");
+    await vi.waitFor(() => expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("GITHUB_ENV is not set")));
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(core.exportVariable).not.toHaveBeenCalled();
+    expect(fs.readdirSync(path.join(tempDir, "keycard-auth"))).toEqual([]);
+  });
 });
 
 function mockTokenResponses(): void {

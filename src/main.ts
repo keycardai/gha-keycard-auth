@@ -83,10 +83,7 @@ function prepareRollback(createdFiles: { path: string; fd: number }[]): () => vo
   // M2 mitigation: trust the runner's GITHUB_ENV path, not workflow input.
   // Keep the pre-apply length so rollback can retract our appended commands.
   const envFile = process.env.GITHUB_ENV;
-  if (!envFile) {
-    throw new Error("GITHUB_ENV is not set; this action must run on a GitHub Actions runner");
-  }
-  const envFileSize = fs.statSync(envFile).size;
+  const envFileSize = envFile ? fs.statSync(envFile).size : undefined;
   const env = { ...process.env };
   // M1/M2 mitigations: snapshot the action-managed manifest, not runner state.
   // Restore its bytes verbatim; if recreated, request owner-only mode (0o600).
@@ -104,7 +101,9 @@ function prepareRollback(createdFiles: { path: string; fd: number }[]): () => vo
 
     const restore = [
       () => {
-        if (fs.statSync(envFile).size !== envFileSize) fs.truncateSync(envFile, envFileSize);
+        if (envFile && envFileSize !== undefined && fs.statSync(envFile).size !== envFileSize) {
+          fs.truncateSync(envFile, envFileSize);
+        }
       },
       ...createdFiles.map(({ path, fd }) => () => cleanupFile(path, credentialsRoot(), fd)),
       () => {
@@ -170,6 +169,10 @@ function applyCredential(
   outcome: ExchangeOutcome,
   onCreate: (path: string, fd: number) => void,
 ): void {
+  // M2 mitigation: @actions/core falls back to an irreversible stdout command.
+  if ((outcome.kind === "bundle" || isEnvSpec(spec)) && !process.env.GITHUB_ENV) {
+    throw new Error("GITHUB_ENV is not set; cannot safely export environment credentials");
+  }
   if (outcome.kind === "bundle") {
     outcome.distribute();
     return;
