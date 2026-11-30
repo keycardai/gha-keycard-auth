@@ -3,7 +3,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as core from "@actions/core";
-import { cleanupFile, runCleanup } from "./post";
+import { cleanupFile } from "./cleanup-file";
+import { runCleanup } from "./post";
 
 describe("cleanupFile", () => {
   let tmpDir: string;

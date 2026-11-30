@@ -41,6 +41,7 @@ describe("main", () => {
 
   afterEach(() => {
     for (const key of Object.keys(values)) delete values[key];
+    vi.mocked(core.info).mockReset();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     fs.rmSync(tempDir, { recursive: true, force: true });
@@ -149,6 +150,31 @@ describe("main", () => {
       expect(fs.readFileSync(path.join(root, "existing.txt"), "utf8")).toBe("existing-file");
     },
   );
+
+  it("zero-overwrites a read-only file before unlinking it on rollback", async () => {
+    values["allow-failure"] = "true";
+    values.credentials = [
+      "- resource: urn:example:file",
+      "  type: file",
+      "  file-path: first.txt",
+      '  file-mode: "0400"',
+      "- resource: urn:example:collision",
+      "  type: file",
+      "  file-path: first.txt",
+    ].join("\n");
+    const file = path.join(tempDir, "keycard-auth", "first.txt");
+    const linked = path.join(tempDir, "linked.txt");
+    vi.mocked(core.info).mockImplementation((message) => {
+      if (message === `wrote credential to ${file}`) fs.linkSync(file, linked);
+    });
+    mockTokenResponses();
+
+    await import("./main");
+    await vi.waitFor(() => expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("EEXIST")));
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(fs.existsSync(file)).toBe(false);
+    expect(fs.readFileSync(linked)).toEqual(Buffer.alloc("ACCESS_TOKEN".length));
+  });
 });
 
 function mockTokenResponses(): void {

@@ -1,5 +1,6 @@
 import * as core from "@actions/core";
 import * as fs from "fs";
+import { cleanupFile } from "./cleanup-file";
 import {
   parseInputs,
   type CredentialSpec,
@@ -12,7 +13,7 @@ import { exchangeForResource } from "./exchange";
 import { exportEnv } from "./exporters/env";
 import { exportFile } from "./exporters/file";
 import { orchestrate, type ExchangeOutcome } from "./orchestrate";
-import { manifestPath } from "./paths";
+import { credentialsRoot, manifestPath } from "./paths";
 import { getProvider, isProviderType } from "./providers";
 
 /**
@@ -44,7 +45,7 @@ function isFileSpec(
 
 async function run(): Promise<void> {
   const inputs = parseInputs();
-  const createdFiles: string[] = [];
+  const createdFiles: { path: string; fd: number }[] = [];
   let rollback: (() => void) | undefined;
 
   try {
@@ -54,7 +55,7 @@ async function run(): Promise<void> {
       exchange: makeExchange(inputs),
       applyCredential: (spec, outcome) => {
         rollback ??= prepareRollback(createdFiles);
-        applyCredential(spec, outcome, (file) => createdFiles.push(file));
+        applyCredential(spec, outcome, (path, fd) => createdFiles.push({ path, fd }));
       },
       log: (message) => core.info(message),
     });
@@ -68,10 +69,12 @@ async function run(): Promise<void> {
         `must detect missing credentials and route to a fallback. ` +
         `Underlying error: ${message}`,
     );
+  } finally {
+    for (const { fd } of createdFiles) fs.closeSync(fd);
   }
 }
 
-function prepareRollback(createdFiles: string[]): () => void {
+function prepareRollback(createdFiles: { path: string; fd: number }[]): () => void {
   // M2 mitigation: trust the runner's GITHUB_ENV path, not workflow input.
   // Keep the pre-apply length so rollback can retract our appended commands.
   const envFile = process.env.GITHUB_ENV;
@@ -98,7 +101,7 @@ function prepareRollback(createdFiles: string[]): () => void {
       () => {
         if (fs.statSync(envFile).size !== envFileSize) fs.truncateSync(envFile, envFileSize);
       },
-      ...createdFiles.map((file) => () => fs.rmSync(file, { force: true })),
+      ...createdFiles.map(({ path, fd }) => () => cleanupFile(path, credentialsRoot(), fd)),
       () => {
         if (!originalManifest) {
           fs.rmSync(manifest, { force: true });
@@ -160,7 +163,7 @@ function makeExchange(inputs: Inputs) {
 function applyCredential(
   spec: CredentialSpec,
   outcome: ExchangeOutcome,
-  onCreate: (path: string) => void,
+  onCreate: (path: string, fd: number) => void,
 ): void {
   if (outcome.kind === "bundle") {
     outcome.distribute();

@@ -15,7 +15,7 @@ export function exportFile(
   filePath: string,
   mode: string,
   value: string,
-  onCreate?: (path: string) => void,
+  onCreate?: (path: string, fd: number) => void,
 ): string {
   maskSecret(value);
   const root = credentialsRoot();
@@ -34,14 +34,14 @@ export function exportFile(
   );
   try {
     // M2/M3 mitigations: journal only validated paths this attempt opened
-    // exclusively, before a write can fail and leave a partial credential.
-    onCreate?.(resolved);
+    // exclusively. Hand off the fd so rollback can wipe even read-only files.
+    onCreate?.(resolved, fd);
     fs.writeFileSync(fd, value);
+    // Belt-and-suspenders: enforce mode in case the umask altered it on create.
+    fs.fchmodSync(fd, parseMode(mode));
   } finally {
-    fs.closeSync(fd);
+    if (!onCreate) fs.closeSync(fd);
   }
-  // Belt-and-suspenders: enforce mode in case the umask altered it on create.
-  fs.chmodSync(resolved, parseMode(mode));
   recordFileForCleanup(resolved);
   return resolved;
 }
