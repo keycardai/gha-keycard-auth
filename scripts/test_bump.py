@@ -221,8 +221,10 @@ class RealCommitizenTests(unittest.TestCase):
         }, indent=2) + "\n")
         (repo / "scripts").mkdir()
         (repo / "scripts/bump.py").write_text((source / "scripts/bump.py").read_text())
+        (repo / "scripts/CHANGELOG.md.j2").write_text((source / "scripts/CHANGELOG.md.j2").read_text())
         (repo / "CHANGELOG.md").write_text(history or "## v0.3.0\n\n- Existing history\n")
-        run("git", "add", ".cz.toml", "package.json", "package-lock.json", "scripts/bump.py", "CHANGELOG.md")
+        run("git", "add", ".cz.toml", "package.json", "package-lock.json",
+            "scripts/bump.py", "scripts/CHANGELOG.md.j2", "CHANGELOG.md")
         run("git", "commit", "-m", "release: fixture")
         run("git", "tag", "v0.3.0")
         return repo, run
@@ -273,15 +275,98 @@ class RealCommitizenTests(unittest.TestCase):
             self.assertEqual(run("git", "status", "--porcelain").stdout, "")
 
     def test_real_breaking_changes_have_changelog_entries(self):
-        for subject in ("chore!: x", "style(format)!: x", "docs: x\n\nBREAKING CHANGE: x",
-                        "docs: x\n\nBREAKING-CHANGE: x"):
+        for subject, expected_bullet in (
+            ("chore!: x (#48)", "- x (#48)"),
+            ("style(format)!: x (#49)", "- **format**: x (#49)"),
+            ("feat!: drop legacy (#50)", "- drop legacy (#50)"),
+            ("docs: x\n\nBREAKING CHANGE: x", "- x"),
+            ("docs: x\n\nBREAKING-CHANGE: x", "- x"),
+        ):
             with self.subTest(subject=subject), tempfile.TemporaryDirectory() as directory:
                 repo, run = self.fixture(directory)
                 self.commit(repo, run, subject)
                 run("cz", "bump", "--changelog", "--yes")
-                changelog = (repo / "CHANGELOG.md").read_text()
-                section = changelog.split("## v0.4.0", 1)[1].split("## v0.3.0", 1)[0]
-                self.assertRegex(section, r"(?m)^- .*x")
+                with patch.object(bump, "Path", lambda name: repo / name):
+                    notes = bump.release_notes("v0.4.0")
+                self.assertEqual(notes, f"### BREAKING CHANGE\n\n{expected_bullet}")
+
+    def test_real_multiline_squash_body_uses_subjects_grouped_by_type(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, run = self.fixture(directory)
+            self.commit(repo, run, (
+                "chore(deps): update dependencies (#35)\n\n"
+                "- Update js-yaml and Vitest within current majors.\n"
+                "- Rebuild committed action bundles.\n\n"
+                "Co-authored-by: Dev <dev@example.com>"
+            ))
+            self.commit(repo, run, (
+                "feat: support v2 credentials (#40)\n\n"
+                "* ci: release with commitizen\n\n"
+                "- Pin Commitizen and release actions.\n\n"
+                "Co-Authored-By: Dev <dev@example.com>\n\n"
+                "---------\n\n"
+                "Co-authored-by: Bot <bot@example.com>"
+            ))
+            self.commit(repo, run, (
+                "docs: clarify readme (#42)\n\n"
+                "* docs: update examples\n\n"
+                "Co-authored-by: Dev <dev@example.com>"
+            ))
+            self.commit(repo, run, (
+                "fix: refuse redirects (#41)\n\n"
+                "Reject redirects before forwarding the client assertion.\n\n"
+                "Co-authored-by: Dev <dev@example.com>"
+            ))
+            self.commit(repo, run, (
+                "ci: release automatically (#36)\n\n"
+                "* ci: copy release flow\n\n"
+                "- Publish release notes from changelog.\n\n"
+                "Co-Authored-By: Dev <dev@example.com>"
+            ))
+            run("cz", "bump", "--changelog", "--yes")
+            with patch.object(bump, "Path", lambda name: repo / name):
+                notes = bump.release_notes("v0.4.0")
+            expected = (
+                "### Feat\n\n"
+                "- support v2 credentials (#40)\n\n"
+                "### Fix\n\n"
+                "- refuse redirects (#41)\n\n"
+                "### Chore\n\n"
+                "- **deps**: update dependencies (#35)\n\n"
+                "### CI\n\n"
+                "- release automatically (#36)"
+            )
+            self.assertEqual(notes, expected)
+
+    def test_real_squash_body_with_breaking_change_footer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, run = self.fixture(directory)
+            self.commit(repo, run, (
+                "feat!: drop legacy mode (#50)\n\n"
+                "* feat: remove legacy path\n\n"
+                "- Remove old fallback branch.\n\n"
+                "BREAKING CHANGE: legacy mode is removed.\n"
+                "Set client-id before upgrading.\n"
+                "Co-authored-by: Alice <alice@example.com>"
+            ))
+            self.commit(repo, run, (
+                "docs: migrate config (#51)\n\n"
+                "Update migration guide.\n\n"
+                "Refs: #51\n"
+                "BREAKING-CHANGE: old config key rejected\n"
+                "Co-authored-by: Bob <bob@example.com>"
+            ))
+            run("cz", "bump", "--changelog", "--yes")
+            with patch.object(bump, "Path", lambda name: repo / name):
+                notes = bump.release_notes("v0.4.0")
+            expected = (
+                "### BREAKING CHANGE\n\n"
+                "- old config key rejected\n"
+                "- legacy mode is removed.\n"
+                "Set client-id before upgrading.\n"
+                "- drop legacy mode (#50)"
+            )
+            self.assertEqual(notes, expected)
 
     def test_real_changelog_preserves_history_without_duplication(self):
         source = (Path(__file__).parent.parent / "CHANGELOG.md").read_text()

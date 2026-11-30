@@ -5,12 +5,43 @@ version_files = ['package.json:"version"']
 pre_bump_hooks = ["python scripts/bump.py --update-lockfile"]
 tag_format = "v${version}"
 update_changelog_on_bump = true
+template = "scripts/CHANGELOG.md.j2"
 bump_message = "bump: gha-keycard-auth $current_version → $new_version"
 major_version_zero = true
 
 [tool.commitizen.customize]
 changelog_pattern = '^(?:((feat|fix|refactor|perf|test|build|ci|revert)(\(.+\))?|chore\(deps\))!?:|\w+(\(.+\))?!:|(?s:.*\nBREAKING[- ]CHANGE:))'
+commit_parser = '^(?:(?:[A-Za-z0-9-]+:\s[^\r\n]*\r?\n)+(?=BREAKING[- ]CHANGE:))?(?P<change_type>BREAKING[- ]CHANGE|(?:feat|fix|refactor|perf|test|build|ci|revert)(?=(?:\([^()\r\n]*\))?!?:)|chore(?=\(deps\)!?:|(?:\([^()\r\n]*\))?!:)|\w+(?=(?:\([^()\r\n]*\))?!:))(?:\((?P<scope>[^()\r\n]*)\))?(?P<breaking>!)?:\s(?P<message>[^\r\n]*(?:\r?\n(?![ \t]*(?:\r?\n|$)|[A-Za-z0-9-]+:\s)[^\r\n]+)*)'
 bump_pattern = '^((BREAKING[- ]CHANGE|\w+)(\(.+\))?!?):'
+change_type_order = [
+  "BREAKING CHANGE",
+  "Feat",
+  "Fix",
+  "Refactor",
+  "Perf",
+  "Revert",
+  "Build",
+  "Chore",
+  "CI",
+  "Test",
+  "Docs",
+  "Style",
+]
+
+[tool.commitizen.customize.change_type_map]
+"BREAKING CHANGE" = "BREAKING CHANGE"
+"BREAKING-CHANGE" = "BREAKING CHANGE"
+feat = "Feat"
+fix = "Fix"
+refactor = "Refactor"
+perf = "Perf"
+revert = "Revert"
+build = "Build"
+chore = "Chore"
+ci = "CI"
+test = "Test"
+docs = "Docs"
+style = "Style"
 
 [tool.commitizen.customize.bump_map]
 '^.+!$' = "MAJOR"
