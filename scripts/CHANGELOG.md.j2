@@ -1,0 +1,44 @@
+{% for entry in tree %}
+
+## {{ entry.version }}{% if entry.date %} ({{ entry.date }}){% endif %}
+
+{% set ns = namespace(breaking=[]) %}
+{% for change_key, changes in entry.changes.items() %}
+{% for change in changes %}
+{% if change_key == "BREAKING CHANGE" or change.breaking %}
+{% set _ = ns.breaking.append(change) %}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% if ns.breaking %}
+
+### BREAKING CHANGE
+
+{% for change in ns.breaking %}
+{% if change.scope %}
+- **{{ change.scope }}**: {{ change.message }}
+{% elif change.message %}
+- {{ change.message }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% for change_key, changes in entry.changes.items() %}
+{% if change_key != "BREAKING CHANGE" %}
+{% set regular = changes | rejectattr("breaking") | list %}
+{% if regular %}
+
+{% if change_key %}
+### {{ change_key }}
+{% endif %}
+
+{% for change in regular %}
+{% if change.scope %}
+- **{{ change.scope }}**: {{ change.message }}
+{% elif change.message %}
+- {{ change.message }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endif %}
+{% endfor %}
+{% endfor %}

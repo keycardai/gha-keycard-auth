@@ -221,8 +221,10 @@ class RealCommitizenTests(unittest.TestCase):
         }, indent=2) + "\n")
         (repo / "scripts").mkdir()
         (repo / "scripts/bump.py").write_text((source / "scripts/bump.py").read_text())
+        (repo / "scripts/CHANGELOG.md.j2").write_text((source / "scripts/CHANGELOG.md.j2").read_text())
         (repo / "CHANGELOG.md").write_text(history or "## v0.3.0\n\n- Existing history\n")
-        run("git", "add", ".cz.toml", "package.json", "package-lock.json", "scripts/bump.py", "CHANGELOG.md")
+        run("git", "add", ".cz.toml", "package.json", "package-lock.json",
+            "scripts/bump.py", "scripts/CHANGELOG.md.j2", "CHANGELOG.md")
         run("git", "commit", "-m", "release: fixture")
         run("git", "tag", "v0.3.0")
         return repo, run
@@ -273,20 +275,20 @@ class RealCommitizenTests(unittest.TestCase):
             self.assertEqual(run("git", "status", "--porcelain").stdout, "")
 
     def test_real_breaking_changes_have_changelog_entries(self):
-        for subject, heading in (
-            ("chore!: x", "### Chore"),
-            ("style(format)!: x", "### Style"),
-            ("docs: x\n\nBREAKING CHANGE: x", "### BREAKING CHANGE"),
-            ("docs: x\n\nBREAKING-CHANGE: x", "### BREAKING CHANGE"),
+        for subject, expected_bullet in (
+            ("chore!: x (#48)", "- x (#48)"),
+            ("style(format)!: x (#49)", "- **format**: x (#49)"),
+            ("feat!: drop legacy (#50)", "- drop legacy (#50)"),
+            ("docs: x\n\nBREAKING CHANGE: x", "- x"),
+            ("docs: x\n\nBREAKING-CHANGE: x", "- x"),
         ):
             with self.subTest(subject=subject), tempfile.TemporaryDirectory() as directory:
                 repo, run = self.fixture(directory)
                 self.commit(repo, run, subject)
                 run("cz", "bump", "--changelog", "--yes")
-                changelog = (repo / "CHANGELOG.md").read_text()
-                section = changelog.split("## v0.4.0", 1)[1].split("## v0.3.0", 1)[0]
-                self.assertIn(heading, section)
-                self.assertRegex(section, r"(?m)^- .*x$")
+                with patch.object(bump, "Path", lambda name: repo / name):
+                    notes = bump.release_notes("v0.4.0")
+                self.assertEqual(notes, f"### BREAKING CHANGE\n\n{expected_bullet}")
 
     def test_real_multiline_squash_body_uses_subjects_grouped_by_type(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -361,8 +363,7 @@ class RealCommitizenTests(unittest.TestCase):
                 "### BREAKING CHANGE\n\n"
                 "- old config key rejected\n"
                 "- legacy mode is removed.\n"
-                "Set client-id before upgrading.\n\n"
-                "### Feat\n\n"
+                "Set client-id before upgrading.\n"
                 "- drop legacy mode (#50)"
             )
             self.assertEqual(notes, expected)
