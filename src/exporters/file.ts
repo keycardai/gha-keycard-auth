@@ -33,6 +33,8 @@ export function exportFile(
     parseMode(mode),
   );
   try {
+    // M2/M3 mitigations: journal only validated paths this attempt opened
+    // exclusively, before a write can fail and leave a partial credential.
     onCreate?.(resolved);
     fs.writeFileSync(fd, value);
   } finally {

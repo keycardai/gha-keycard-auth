@@ -74,15 +74,20 @@ async function run(): Promise<void> {
 }
 
 function prepareRollback(createdFiles: string[]): () => void {
+  // M2 mitigation: trust the runner's GITHUB_ENV path, not workflow input.
+  // Keep the pre-apply length so rollback can retract our appended commands.
   const envFile = process.env.GITHUB_ENV;
   if (!envFile) {
     throw new Error("GITHUB_ENV is not set; this action must run on a GitHub Actions runner");
   }
   const envFileSize = fs.statSync(envFile).size;
   const env = { ...process.env };
+  // M1/M2 mitigations: snapshot the action-managed manifest, not runner state.
+  // Restore its bytes verbatim; if recreated, request owner-only mode (0o600).
   const manifest = manifestPath();
   const originalManifest = fs.existsSync(manifest) ? fs.readFileSync(manifest) : undefined;
 
+  // H5 mitigation: rollback leaves setSecret masks registered to redact logs.
   return () => {
     for (const name of Object.keys(process.env)) {
       if (!Object.hasOwn(env, name)) delete process.env[name];
