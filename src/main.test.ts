@@ -103,6 +103,10 @@ describe("main", () => {
     { allowFailure: "true", filePath: "token.txt", fileMode: "0644", error: "grants group or world access" },
     { allowFailure: "false", filePath: "../token.txt", fileMode: "0600", error: "escapes the credentials root" },
     { allowFailure: "true", filePath: "../token.txt", fileMode: "0600", error: "escapes the credentials root" },
+    { allowFailure: "false", filePath: "cleanup-manifest.json", fileMode: "0600", error: 'resolves to reserved path "cleanup-manifest.json"' },
+    { allowFailure: "true", filePath: "cleanup-manifest.json", fileMode: "0600", error: 'resolves to reserved path "cleanup-manifest.json"' },
+    { allowFailure: "false", filePath: "nested/../cleanup-manifest.json", fileMode: "0600", error: 'resolves to reserved path "cleanup-manifest.json"' },
+    { allowFailure: "true", filePath: "nested/../cleanup-manifest.json", fileMode: "0600", error: 'resolves to reserved path "cleanup-manifest.json"' },
   ])(
     "rejects file-path=$filePath and file-mode=$fileMode before exchange with allow-failure=$allowFailure",
     async ({ allowFailure, filePath, fileMode, error }) => {
@@ -117,6 +121,35 @@ describe("main", () => {
 
       await import("./main");
       await vi.waitFor(() => expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining(error)));
+      expect(core.warning).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(core.getIDToken).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { allowFailure: "false", first: "token.txt", second: "token.txt" },
+    { allowFailure: "true", first: "token.txt", second: "token.txt" },
+    { allowFailure: "false", first: "dir/token.txt", second: "dir/sub/../token.txt" },
+    { allowFailure: "true", first: "dir/token.txt", second: "dir/sub/../token.txt" },
+  ])(
+    "rejects duplicate file-paths ($first and $second) before exchange with allow-failure=$allowFailure",
+    async ({ allowFailure, first, second }) => {
+      values["allow-failure"] = allowFailure;
+      values.credentials = [
+        "- resource: urn:example:first",
+        "  type: file",
+        `  file-path: ${first}`,
+        "- resource: urn:example:second",
+        "  type: file",
+        `  file-path: ${second}`,
+      ].join("\n");
+      mockTokenResponses();
+
+      await import("./main");
+      await vi.waitFor(() => expect(core.setFailed).toHaveBeenCalledWith(
+        expect.stringContaining("resolves to the same path as credentials[0]"),
+      ));
       expect(core.warning).not.toHaveBeenCalled();
       expect(fetch).not.toHaveBeenCalled();
       expect(core.getIDToken).not.toHaveBeenCalled();
@@ -185,9 +218,12 @@ describe("main", () => {
       '  file-mode: "0400"',
       "- resource: urn:example:collision",
       "  type: file",
-      "  file-path: first.txt",
+      "  file-path: existing.txt",
     ].join("\n");
-    const file = path.join(tempDir, "keycard-auth", "first.txt");
+    const root = path.join(tempDir, "keycard-auth");
+    fs.mkdirSync(root);
+    fs.writeFileSync(path.join(root, "existing.txt"), "existing-file");
+    const file = path.join(root, "first.txt");
     const linked = path.join(tempDir, "linked.txt");
     vi.mocked(core.info).mockImplementation((message) => {
       if (message === `wrote credential to ${file}`) fs.linkSync(file, linked);

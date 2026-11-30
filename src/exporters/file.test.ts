@@ -160,6 +160,13 @@ describe("exportFile", () => {
     expect(fs.readFileSync(existing, "utf8")).toBe("ORIGINAL");
   });
 
+  it("rejects reserved cleanup manifest path at apply time (defense in depth)", () => {
+    expect(() => exportFile("cleanup-manifest.json", "0600", "PWNED")).toThrow(
+      /resolves to reserved path "cleanup-manifest\.json"/,
+    );
+    expect(fs.existsSync(path.join(rootPath(), "cleanup-manifest.json"))).toBe(false);
+  });
+
   it("masks each line of a multi-line credential (e.g. PEM)", () => {
     const setSecretSpy = vi.spyOn(require("@actions/core"), "setSecret");
     setSecretSpy.mockClear();

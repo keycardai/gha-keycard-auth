@@ -1,6 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
 
+const MANIFEST_FILENAME = "cleanup-manifest.json";
+const RESERVED_CREDENTIAL_FILENAMES = [MANIFEST_FILENAME] as const;
+
 export function credentialsRootPath(): string {
   const runnerTemp = process.env.RUNNER_TEMP;
   if (!runnerTemp) {
@@ -36,23 +39,35 @@ export function credentialsRoot(): string {
 }
 
 /**
- * Check path containment lexically during input parsing so configuration
- * errors fail before allow-failure applies. Parsing must not touch the
- * filesystem, and the root may not exist yet, so this cannot detect symlinks.
- * Use resolveSafeCredentialPath when writing and retain cleanup's own checks.
+ * Check path containment and reserved action paths lexically during input
+ * parsing so configuration errors fail before allow-failure applies. Parsing
+ * must not touch the filesystem, and the root may not exist yet, so this
+ * cannot detect symlinks. Use resolveSafeCredentialPath when writing and
+ * retain cleanup's own checks.
  */
 export function resolveCredentialPath(filePath: string, root: string): string {
-  const resolved = path.resolve(root, filePath);
+  const resolvedRoot = path.resolve(root);
+  const resolved = path.resolve(resolvedRoot, filePath);
 
   // After resolve(), the path must still be inside root.
-  const rootWithSep = root.endsWith(path.sep) ? root : root + path.sep;
-  if (resolved !== root && !resolved.startsWith(rootWithSep)) {
+  const rootWithSep = resolvedRoot.endsWith(path.sep)
+    ? resolvedRoot
+    : resolvedRoot + path.sep;
+  if (resolved !== resolvedRoot && !resolved.startsWith(rootWithSep)) {
     throw new Error(
-      `file-path escapes the credentials root: ${filePath} resolved to ${resolved}, must be under ${root}`,
+      `file-path escapes the credentials root: ${filePath} resolved to ${resolved}, must be under ${resolvedRoot}`,
     );
   }
-  if (resolved === root) {
-    throw new Error(`file-path must be a file within ${root}, not the root itself`);
+  if (resolved === resolvedRoot) {
+    throw new Error(`file-path must be a file within ${resolvedRoot}, not the root itself`);
+  }
+  for (const reservedName of RESERVED_CREDENTIAL_FILENAMES) {
+    const reservedPath = path.resolve(resolvedRoot, reservedName);
+    if (resolved === reservedPath || resolved.startsWith(reservedPath + path.sep)) {
+      throw new Error(
+        `file-path "${filePath}" resolves to reserved path "${reservedName}"`,
+      );
+    }
   }
   return resolved;
 }
@@ -65,10 +80,11 @@ export function resolveCredentialPath(filePath: string, root: string): string {
  *   - paths that escape the root via "../" components
  *   - paths whose parent components contain symlinks (TOCTOU defense)
  *   - paths exactly equal to the root itself
+ *   - paths that resolve to action-managed files such as cleanup-manifest.json
  */
 export function resolveSafeCredentialPath(filePath: string, root: string): string {
   const resolved = resolveCredentialPath(filePath, root);
-  // Walk parent dirs from root → leaf. Each existing component must NOT be a
+  // Walk parent dirs from root -> leaf. Each existing component must NOT be a
   // symlink. This blocks an attacker who pre-populates a symlink inside root
   // (e.g. via a prior step) and races the action.
   const parent = path.dirname(resolved);
@@ -95,5 +111,5 @@ export function resolveSafeCredentialPath(filePath: string, root: string): strin
  * targets via $GITHUB_STATE.
  */
 export function manifestPath(): string {
-  return path.join(credentialsRoot(), "cleanup-manifest.json");
+  return path.join(credentialsRoot(), MANIFEST_FILENAME);
 }

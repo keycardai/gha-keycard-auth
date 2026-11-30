@@ -489,6 +489,67 @@ describe("parseInputs", () => {
     });
   });
 
+  describe("file-path validation", () => {
+    it.each([
+      "cleanup-manifest.json",
+      "./cleanup-manifest.json",
+      "nested/../cleanup-manifest.json",
+      "cleanup-manifest.json/token.txt",
+    ])("rejects reserved action path %s", (filePath) => {
+      setInput("zone-url", "https://zone.keycard.cloud");
+      setInput(
+        "credentials",
+        `
+- resource: urn:secret:a
+  type: file
+  file-path: ${filePath}
+`,
+      );
+      expect(() => parseInputs()).toThrow(
+        /resolves to reserved path "cleanup-manifest\.json"/,
+      );
+    });
+
+    it.each([
+      ["token.txt", "token.txt"],
+      ["token.txt", "./token.txt"],
+      ["dir/token.txt", "dir/sub/../token.txt"],
+    ])("rejects duplicate file-path %s and %s", (first, second) => {
+      setInput("zone-url", "https://zone.keycard.cloud");
+      setInput(
+        "credentials",
+        `
+- resource: urn:secret:first
+  type: file
+  file-path: ${first}
+- resource: urn:secret:second
+  type: file
+  file-path: ${second}
+`,
+      );
+      expect(() => parseInputs()).toThrow(
+        /credentials\[1\]\.file-path .* resolves to the same path as credentials\[0\]/,
+      );
+    });
+
+    it("accepts distinct file paths including nested cleanup-manifest.json", () => {
+      setInput("zone-url", "https://zone.keycard.cloud");
+      setInput(
+        "credentials",
+        `
+- resource: urn:secret:first
+  type: file
+  file-path: first.pem
+- resource: urn:secret:second
+  type: file
+  file-path: nested/cleanup-manifest.json
+`,
+      );
+      const inputs = parseInputs();
+      expect(inputs.credentials).toHaveLength(2);
+    });
+  });
+
   it("parses optional scope on credential", () => {
     setInput("zone-url", "https://zone.keycard.cloud");
     setInput(
