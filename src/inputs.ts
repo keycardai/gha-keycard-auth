@@ -74,7 +74,8 @@ export function parseInputs(): Inputs {
     );
   }
 
-  const credentials = parsed.map((entry, i) => parseCredential(entry, i));
+  const seenFilePaths = new Map<string, number>();
+  const credentials = parsed.map((entry, i) => parseCredential(entry, i, seenFilePaths));
 
   return { zoneUrl, audience, clientId, credentials, allowFailure };
 }
@@ -133,7 +134,11 @@ function parseAudience(raw: string, zoneUrl: string): string {
   return raw || zoneUrl;
 }
 
-function parseCredential(entry: unknown, index: number): CredentialSpec {
+function parseCredential(
+  entry: unknown,
+  index: number,
+  seenFilePaths: Map<string, number>,
+): CredentialSpec {
   if (!isRecord(entry)) {
     throw new Error(`credentials[${index}] must be a mapping`);
   }
@@ -151,7 +156,14 @@ function parseCredential(entry: unknown, index: number): CredentialSpec {
       const filePath = stringField(entry, "file-path", index);
       const fileMode = parseFileMode(entry["file-mode"], index);
       parseMode(fileMode);
-      resolveCredentialPath(filePath, credentialsRootPath());
+      const resolved = resolveCredentialPath(filePath, credentialsRootPath());
+      const existingIndex = seenFilePaths.get(resolved);
+      if (existingIndex !== undefined) {
+        throw new Error(
+          `credentials[${index}].file-path "${filePath}" resolves to the same path as credentials[${existingIndex}]`,
+        );
+      }
+      seenFilePaths.set(resolved, index);
       return { resource, scope, type: "file", filePath, fileMode };
     }
     default:

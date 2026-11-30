@@ -67,6 +67,32 @@ describe("paths", () => {
       );
     });
 
+    it.each([
+      "cleanup-manifest.json",
+      "./cleanup-manifest.json",
+      "nested/../cleanup-manifest.json",
+      "cleanup-manifest.json/child.pem",
+    ])("rejects reserved action path %s", (candidate) => {
+      const root = credentialsRoot();
+      expect(() => resolveSafeCredentialPath(candidate, root)).toThrow(
+        /resolves to reserved path "cleanup-manifest\.json"/,
+      );
+    });
+
+    it("rejects absolute path targeting the cleanup manifest inside the root", () => {
+      const root = credentialsRoot();
+      expect(() =>
+        resolveSafeCredentialPath(path.join(root, "cleanup-manifest.json"), root),
+      ).toThrow(/resolves to reserved path "cleanup-manifest\.json"/);
+    });
+
+    it("allows nested files that happen to share the manifest filename", () => {
+      const root = credentialsRoot();
+      expect(resolveSafeCredentialPath("nested/cleanup-manifest.json", root)).toBe(
+        path.join(root, "nested/cleanup-manifest.json"),
+      );
+    });
+
     it("rejects paths whose parent dir is a symlink (M3)", () => {
       const root = credentialsRoot();
       const evilTarget = path.join(tmpDir, "outside");
