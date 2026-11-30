@@ -36,8 +36,10 @@ export function credentialsRoot(): string {
 }
 
 /**
- * Resolve a file path strictly inside the credentials root without touching
- * the filesystem.
+ * Check path containment lexically during input parsing so configuration
+ * errors fail before allow-failure applies. Parsing must not touch the
+ * filesystem, and the root may not exist yet, so this cannot detect symlinks.
+ * Use resolveSafeCredentialPath when writing and retain cleanup's own checks.
  */
 export function resolveCredentialPath(filePath: string, root: string): string {
   const resolved = path.resolve(root, filePath);
@@ -55,6 +57,15 @@ export function resolveCredentialPath(filePath: string, root: string): string {
   return resolved;
 }
 
+/**
+ * Validate that the workflow-supplied filePath resolves to a location strictly
+ * inside the credentials root. Returns the resolved absolute path on success.
+ *
+ * Rejects:
+ *   - paths that escape the root via "../" components
+ *   - paths whose parent components contain symlinks (TOCTOU defense)
+ *   - paths exactly equal to the root itself
+ */
 export function resolveSafeCredentialPath(filePath: string, root: string): string {
   const resolved = resolveCredentialPath(filePath, root);
   // Walk parent dirs from root → leaf. Each existing component must NOT be a
