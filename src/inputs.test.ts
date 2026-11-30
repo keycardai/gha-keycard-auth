@@ -1,4 +1,5 @@
-import { describe, expect, it, beforeEach, afterEach } from "vitest";
+import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import { tmpdir } from "os";
 import { parseInputs } from "./inputs";
 
 function setInput(name: string, value: string): void {
@@ -11,6 +12,7 @@ function clearInput(name: string): void {
 
 describe("parseInputs", () => {
   beforeEach(() => {
+    vi.stubEnv("RUNNER_TEMP", tmpdir());
     clearInput("zone-url");
     clearInput("audience");
     clearInput("client-id");
@@ -19,6 +21,7 @@ describe("parseInputs", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     clearInput("zone-url");
     clearInput("audience");
     clearInput("client-id");
@@ -52,7 +55,7 @@ describe("parseInputs", () => {
       `
 - resource: urn:secret:gh-app-key
   type: file
-  file-path: /tmp/gh-app.pem
+  file-path: gh-app.pem
 `,
     );
     const inputs = parseInputs();
@@ -61,7 +64,7 @@ describe("parseInputs", () => {
       {
         resource: "urn:secret:gh-app-key",
         type: "file",
-        filePath: "/tmp/gh-app.pem",
+        filePath: "gh-app.pem",
         fileMode: "0600",
       },
     ]);

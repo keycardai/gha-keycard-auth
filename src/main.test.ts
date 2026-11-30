@@ -98,6 +98,31 @@ describe("main", () => {
     expect(core.exportVariable).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { allowFailure: "false", filePath: "token.txt", fileMode: "0644", error: "grants group or world access" },
+    { allowFailure: "true", filePath: "token.txt", fileMode: "0644", error: "grants group or world access" },
+    { allowFailure: "false", filePath: "../token.txt", fileMode: "0600", error: "escapes the credentials root" },
+    { allowFailure: "true", filePath: "../token.txt", fileMode: "0600", error: "escapes the credentials root" },
+  ])(
+    "rejects file-path=$filePath and file-mode=$fileMode before exchange with allow-failure=$allowFailure",
+    async ({ allowFailure, filePath, fileMode, error }) => {
+      values["allow-failure"] = allowFailure;
+      values.credentials = [
+        "- resource: urn:example:file",
+        "  type: file",
+        `  file-path: ${filePath}`,
+        `  file-mode: "${fileMode}"`,
+      ].join("\n");
+      mockTokenResponses();
+
+      await import("./main");
+      await vi.waitFor(() => expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining(error)));
+      expect(core.warning).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(core.getIDToken).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["", "false", "true"])(
     "with allow-failure=%j leaves no successful exchanges exported when one exchange fails",
     async (allowFailure) => {
