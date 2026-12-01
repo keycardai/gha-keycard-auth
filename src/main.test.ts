@@ -105,6 +105,8 @@ describe("main", () => {
     { allowFailure: "true", filePath: "../token.txt", fileMode: "0600", error: "escapes the credentials root" },
     { allowFailure: "false", filePath: "cleanup-manifest.json", fileMode: "0600", error: 'resolves to reserved path "cleanup-manifest.json"' },
     { allowFailure: "true", filePath: "cleanup-manifest.json", fileMode: "0600", error: 'resolves to reserved path "cleanup-manifest.json"' },
+    { allowFailure: "false", filePath: "Cleanup-Manifest.json", fileMode: "0600", error: 'resolves to reserved path "cleanup-manifest.json"' },
+    { allowFailure: "true", filePath: "Cleanup-Manifest.json", fileMode: "0600", error: 'resolves to reserved path "cleanup-manifest.json"' },
     { allowFailure: "false", filePath: "nested/../cleanup-manifest.json", fileMode: "0600", error: 'resolves to reserved path "cleanup-manifest.json"' },
     { allowFailure: "true", filePath: "nested/../cleanup-manifest.json", fileMode: "0600", error: 'resolves to reserved path "cleanup-manifest.json"' },
   ])(
@@ -128,13 +130,21 @@ describe("main", () => {
   );
 
   it.each([
-    { allowFailure: "false", first: "token.txt", second: "token.txt" },
-    { allowFailure: "true", first: "token.txt", second: "token.txt" },
-    { allowFailure: "false", first: "dir/token.txt", second: "dir/sub/../token.txt" },
-    { allowFailure: "true", first: "dir/token.txt", second: "dir/sub/../token.txt" },
+    { allowFailure: "false", first: "token.txt", second: "token.txt", error: "resolves to the same path as credentials[0]" },
+    { allowFailure: "true", first: "token.txt", second: "token.txt", error: "resolves to the same path as credentials[0]" },
+    { allowFailure: "false", first: "dir/token.txt", second: "dir/sub/../token.txt", error: "resolves to the same path as credentials[0]" },
+    { allowFailure: "true", first: "dir/token.txt", second: "dir/sub/../token.txt", error: "resolves to the same path as credentials[0]" },
+    { allowFailure: "false", first: "Token.txt", second: "token.txt", error: "resolves to the same path as credentials[0]" },
+    { allowFailure: "true", first: "Token.txt", second: "token.txt", error: "resolves to the same path as credentials[0]" },
+    { allowFailure: "false", first: "a/token", second: "a/token/sub", error: "one path is nested under the other" },
+    { allowFailure: "true", first: "a/token", second: "a/token/sub", error: "one path is nested under the other" },
+    { allowFailure: "false", first: "a/token/sub", second: "a/token", error: "one path is nested under the other" },
+    { allowFailure: "true", first: "a/token/sub", second: "a/token", error: "one path is nested under the other" },
+    { allowFailure: "false", first: "A/Token", second: "a/token/sub", error: "one path is nested under the other" },
+    { allowFailure: "true", first: "A/Token", second: "a/token/sub", error: "one path is nested under the other" },
   ])(
-    "rejects duplicate file-paths ($first and $second) before exchange with allow-failure=$allowFailure",
-    async ({ allowFailure, first, second }) => {
+    "rejects conflicting file-paths ($first and $second) before exchange with allow-failure=$allowFailure",
+    async ({ allowFailure, first, second, error }) => {
       values["allow-failure"] = allowFailure;
       values.credentials = [
         "- resource: urn:example:first",
@@ -148,7 +158,7 @@ describe("main", () => {
 
       await import("./main");
       await vi.waitFor(() => expect(core.setFailed).toHaveBeenCalledWith(
-        expect.stringContaining("resolves to the same path as credentials[0]"),
+        expect.stringContaining(error),
       ));
       expect(core.warning).not.toHaveBeenCalled();
       expect(fetch).not.toHaveBeenCalled();

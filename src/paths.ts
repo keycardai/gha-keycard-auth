@@ -39,6 +39,24 @@ export function credentialsRoot(): string {
 }
 
 /**
+ * Normalize a resolved path for case-insensitive collision checks across all
+ * platforms (macOS and Windows runners use case-insensitive filesystems).
+ */
+export function normalizePathForComparison(resolvedPath: string): string {
+  return resolvedPath.toLowerCase();
+}
+
+/**
+ * Return true when one resolved path is a prefix-directory of the other,
+ * compared case-insensitively across all platforms.
+ */
+export function arePathsNested(pathA: string, pathB: string): boolean {
+  const a = normalizePathForComparison(pathA);
+  const b = normalizePathForComparison(pathB);
+  return a.startsWith(b + path.sep) || b.startsWith(a + path.sep);
+}
+
+/**
  * Check path containment and reserved action paths lexically during input
  * parsing so configuration errors fail before allow-failure applies. Parsing
  * must not touch the filesystem, and the root may not exist yet, so this
@@ -61,9 +79,15 @@ export function resolveCredentialPath(filePath: string, root: string): string {
   if (resolved === resolvedRoot) {
     throw new Error(`file-path must be a file within ${resolvedRoot}, not the root itself`);
   }
+  const normalizedResolved = normalizePathForComparison(resolved);
   for (const reservedName of RESERVED_CREDENTIAL_FILENAMES) {
-    const reservedPath = path.resolve(resolvedRoot, reservedName);
-    if (resolved === reservedPath || resolved.startsWith(reservedPath + path.sep)) {
+    const reservedPath = normalizePathForComparison(
+      path.resolve(resolvedRoot, reservedName),
+    );
+    if (
+      normalizedResolved === reservedPath ||
+      normalizedResolved.startsWith(reservedPath + path.sep)
+    ) {
       throw new Error(
         `file-path "${filePath}" resolves to reserved path "${reservedName}"`,
       );

@@ -1,7 +1,12 @@
 import * as core from "@actions/core";
 import * as yaml from "js-yaml";
 import { parseMode } from "./exporters/file";
-import { credentialsRootPath, resolveCredentialPath } from "./paths";
+import {
+  arePathsNested,
+  credentialsRootPath,
+  normalizePathForComparison,
+  resolveCredentialPath,
+} from "./paths";
 import { getProvider, isProviderType, PROVIDERS } from "./providers";
 
 /**
@@ -157,13 +162,21 @@ function parseCredential(
       const fileMode = parseFileMode(entry["file-mode"], index);
       parseMode(fileMode);
       const resolved = resolveCredentialPath(filePath, credentialsRootPath());
-      const existingIndex = seenFilePaths.get(resolved);
+      const normalized = normalizePathForComparison(resolved);
+      const existingIndex = seenFilePaths.get(normalized);
       if (existingIndex !== undefined) {
         throw new Error(
           `credentials[${index}].file-path "${filePath}" resolves to the same path as credentials[${existingIndex}]`,
         );
       }
-      seenFilePaths.set(resolved, index);
+      for (const [seenPath, seenIndex] of seenFilePaths) {
+        if (arePathsNested(normalized, seenPath)) {
+          throw new Error(
+            `credentials[${index}].file-path "${filePath}" conflicts with credentials[${seenIndex}]: one path is nested under the other`,
+          );
+        }
+      }
+      seenFilePaths.set(normalized, index);
       return { resource, scope, type: "file", filePath, fileMode };
     }
     default:

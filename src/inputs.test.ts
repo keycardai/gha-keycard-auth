@@ -495,6 +495,9 @@ describe("parseInputs", () => {
       "./cleanup-manifest.json",
       "nested/../cleanup-manifest.json",
       "cleanup-manifest.json/token.txt",
+      "Cleanup-Manifest.json",
+      "CLEANUP-MANIFEST.JSON",
+      "Cleanup-Manifest.json/token.txt",
     ])("rejects reserved action path %s", (filePath) => {
       setInput("zone-url", "https://zone.keycard.cloud");
       setInput(
@@ -514,6 +517,8 @@ describe("parseInputs", () => {
       ["token.txt", "token.txt"],
       ["token.txt", "./token.txt"],
       ["dir/token.txt", "dir/sub/../token.txt"],
+      ["Token.txt", "token.txt"],
+      ["Dir/Token.txt", "dir/token.txt"],
     ])("rejects duplicate file-path %s and %s", (first, second) => {
       setInput("zone-url", "https://zone.keycard.cloud");
       setInput(
@@ -532,21 +537,48 @@ describe("parseInputs", () => {
       );
     });
 
-    it("accepts distinct file paths including nested cleanup-manifest.json", () => {
+    it.each([
+      ["a/token", "a/token/sub"],
+      ["a/token/sub", "a/token"],
+      ["a/token", "a/token/deep/sub"],
+      ["A/Token", "a/token/sub"],
+      ["a/token", "a/other/../token/sub"],
+    ])("rejects nested file-path %s and %s", (first, second) => {
       setInput("zone-url", "https://zone.keycard.cloud");
       setInput(
         "credentials",
         `
 - resource: urn:secret:first
   type: file
-  file-path: first.pem
+  file-path: ${first}
 - resource: urn:secret:second
+  type: file
+  file-path: ${second}
+`,
+      );
+      expect(() => parseInputs()).toThrow(
+        /credentials\[1\]\.file-path .* conflicts with credentials\[0\]: one path is nested under the other/,
+      );
+    });
+
+    it("accepts distinct file paths including shared-prefix siblings and nested cleanup-manifest.json", () => {
+      setInput("zone-url", "https://zone.keycard.cloud");
+      setInput(
+        "credentials",
+        `
+- resource: urn:secret:first
+  type: file
+  file-path: a/token
+- resource: urn:secret:second
+  type: file
+  file-path: a/token2
+- resource: urn:secret:third
   type: file
   file-path: nested/cleanup-manifest.json
 `,
       );
       const inputs = parseInputs();
-      expect(inputs.credentials).toHaveLength(2);
+      expect(inputs.credentials).toHaveLength(3);
     });
   });
 
