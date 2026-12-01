@@ -72,6 +72,9 @@ describe("paths", () => {
       "./cleanup-manifest.json",
       "nested/../cleanup-manifest.json",
       "cleanup-manifest.json/child.pem",
+      "Cleanup-Manifest.json",
+      "CLEANUP-MANIFEST.JSON",
+      "Cleanup-Manifest.json/child.pem",
     ])("rejects reserved action path %s", (candidate) => {
       const root = credentialsRoot();
       expect(() => resolveSafeCredentialPath(candidate, root)).toThrow(
