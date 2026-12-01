@@ -12,6 +12,12 @@ This is a 0.x release line — the API may change between minor versions per
 given release via its git tag, e.g. `git rev-parse v0.1.0`, or from the
 GitHub release page.
 
+## v0.5.3 (2026-12-01)
+
+### Fix
+
+- reject nested and case-colliding credential file paths during input parsing (#54)
+
 ## v0.5.2 (2026-11-30)
 
 ### Fix
