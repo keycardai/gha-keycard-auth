@@ -597,6 +597,30 @@ describe("parseInputs", () => {
     expect(cred.scope).toBe("deploy:write");
   });
 
+  it("inherits required fields and scope from a YAML merge key", () => {
+    setInput("zone-url", "https://zone.keycard.cloud");
+    setInput(
+      "credentials",
+      `
+- &deploy
+  resource: urn:fly:app:foo:deploy-token
+  type: env
+  env-name: FLY_API_TOKEN
+  scope: deploy:write
+- <<: *deploy
+  resource: urn:fly:app:bar:deploy-token
+  env-name: OTHER_FLY_API_TOKEN
+`,
+    );
+
+    expect(parseInputs().credentials[1]).toEqual({
+      resource: "urn:fly:app:bar:deploy-token",
+      type: "env",
+      envName: "OTHER_FLY_API_TOKEN",
+      scope: "deploy:write",
+    });
+  });
+
   it("rejects empty scope value", () => {
     setInput("zone-url", "https://zone.keycard.cloud");
     setInput(
