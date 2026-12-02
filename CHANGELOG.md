@@ -12,6 +12,16 @@ This is a 0.x release line — the API may change between minor versions per
 given release via its git tag, e.g. `git rev-parse v0.1.0`, or from the
 GitHub release page.
 
+## v0.5.4 (2026-12-02)
+
+### Chore
+
+- **deps**: bump js-yaml to 5.5.0 and the dev-deps group, rebuild dist (#55)
+- **deps**: bump github/codeql-action/init from 4.37.1 to 4.39.5 (#44)
+- **deps**: bump commitizen from 4.19.2 to 4.20.1 in /scripts (#49)
+- **deps**: bump actions/setup-node from 7.0.0 to 7.1.0 (#46)
+- **deps**: bump actions/checkout from 6.0.2 to 7.0.1 (#43)
+
 ## v0.5.3 (2026-12-01)
 
 ### Fix

@@ -1,6 +1,6 @@
 [tool.commitizen]
 name = "cz_customize"
-version = "0.5.3"
+version = "0.5.4"
 version_files = ['package.json:"version"']
 pre_bump_hooks = ["python scripts/bump.py --update-lockfile"]
 tag_format = "v${version}"
