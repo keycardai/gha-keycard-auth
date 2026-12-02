@@ -61,7 +61,7 @@ export function parseInputs(): Inputs {
 
   let parsed: unknown;
   try {
-    parsed = yaml.load(credentialsRaw);
+    parsed = yaml.load(credentialsRaw, { schema: yaml.CORE_SCHEMA.withTags(yaml.mergeTag) });
   } catch (err) {
     throw new Error(`credentials input is not valid YAML: ${(err as Error).message}`);
   }
